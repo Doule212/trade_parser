@@ -1,0 +1,4 @@
+beautifulsoup4>=4.12
+PyYAML>=6.0
+playwright>=1.44   # только для живого сбора; для фикстур не нужен
+ddddocr>=1.6       # локальный OCR капчи; нужен для captcha.strategy: local

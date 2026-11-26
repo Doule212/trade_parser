@@ -1,0 +1,470 @@
+# Конфигурация парсера. Всё, что зависит от площадки, региона и бюджета — здесь.
+# Числовые лимиты и селекторы не зашиты в код (ТЗ §31, §173).
+
+database: data/parser.sqlite3
+
+sources:
+  avito:
+    enabled: true
+    label: "Авито"
+    min_interval_sec: 25          # пауза между запросами внутри источника
+    jitter_sec: 12
+    max_pages: 3
+    max_errors_before_pause: 3
+    cooldown_min: 45
+    storage_state: data/avito_state.json   # cookies владельца, вне репозитория
+    browser:
+      channel: chrome              # настоящий Chrome, если установлен (null → встроенный Chromium)
+      user_data_dir: data/profile-avito
+      headless: false              # капча на headed-профиле снимается одним кликом
+      proxy: ""                    # http://user:pass@host:port — резидентный, не датацентр
+      warmup_url: https://www.avito.ru/
+      warmup: true
+      humanize: true
+      captcha_retries: 1           # одна «человеческая» повторная попытка, потом пауза
+      wait_for: '[data-marker="item"]'   # выдача дорисовывается после загрузки
+      wait_for_ms: 8000
+    paused_probe_min: 30           # как часто пробовать снять паузу
+    # Глубокое чтение карточки: характеристики и состояние есть только на
+    # странице объявления, в выдаче их нет. Бюджет — запросов на проход.
+    deep_read:
+      enabled: true
+      max_per_cycle: 1             # карточек на профиль за цикл; каждая — отдельный запрос с паузой
+    selectors:
+      item: '[data-marker="item"]'
+      title: 'a[data-marker="item-title"]'
+      price: '[data-marker="item-price"]'
+      params: '[data-marker="item-specific-params"]'
+      address: '[data-marker="item-location"], [data-marker="item-address"]'
+      seller: '[data-marker="seller-info/name"], [data-marker="seller-info-name"]'
+      date: '[data-marker="item-date"]'
+      description: '[data-marker="item-description"]'
+      image: 'img[itemprop="image"], img[src*="img.avito.st"]'
+      id_attr: 'data-item-id'
+
+  dns_util:
+    enabled: true
+    label: "DNS Уценка"
+    min_interval_sec: 40
+    jitter_sec: 15
+    max_pages: 2
+    max_errors_before_pause: 3
+    cooldown_min: 60
+    selectors:
+      item: 'div.catalog-product'
+      title: 'a.catalog-product__name'
+      price: '.product-buy__price'
+      params: '.product-buy__sub'
+      address: '.catalog-product__address'
+      description: '.catalog-product__props'
+      id_attr: 'data-product-id'
+
+  sitilink_util:
+    enabled: true
+    label: "Ситилинк Уценка"
+    base_url: "https://www.citilink.ru"
+    url_template: "https://www.citilink.ru/search/?text={query}"
+    min_interval_sec: 45
+    jitter_sec: 20
+    max_pages: 2
+    max_errors_before_pause: 3
+    cooldown_min: 60
+    selectors:
+      # проверено на живой странице 22.11.2026
+      item: '[data-meta-name="SnippetProductVerticalLayout"]'
+      title: 'a[href^="/product/"]'
+      price: '[data-meta-name="Snippet__price"]'
+      params: ''
+      address: ''
+      description: ''
+      id_attr: 'data-meta-product-id'
+
+  mvideo_util:
+    enabled: true
+    label: "М.Видео Уценка"
+    base_url: "https://www.mvideo.ru"
+    url_template: "https://www.mvideo.ru/product-list-page?q={query}&p={page}"
+    min_interval_sec: 50
+    jitter_sec: 20
+    max_pages: 2
+    max_errors_before_pause: 3
+    cooldown_min: 60
+    selectors:
+      item: 'div.product-tile'
+      title: 'a.product-tile__title'
+      price: '.product-tile__price'
+      params: '.product-tile__props'
+      address: '.product-tile__city'
+      description: '.product-tile__description'
+      id_attr: 'data-product-id'
+
+profiles:
+  - name: "Ноутбуки до 70k"
+    enabled: true
+    category: laptop
+    sources: [avito, dns_util, sitilink_util, mvideo_util]
+    query: "ноутбук"
+    price_min: 8000
+    price_max: 70000
+    region: "Набережные Челны"      # приоритетный город: сначала он, потом остальные
+    region_slug: "naberezhnye_chelny"
+    interval_min: 10                # почти постоянный анализ: проход каждые 10 минут
+    min_profit_rub: 4000
+    min_margin_pct: 12
+    min_confidence: 55
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["запчаст", "на запчасти", "донор", "ремонт", "не работает", "разбит"]
+
+  - name: "Видеокарты до 40k"
+    enabled: true
+    category: gpu
+    sources: [avito]
+    query: "видеокарта"
+    price_min: 5000
+    price_max: 40000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 35
+    min_profit_rub: 2000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт", "без видеовыхода"]
+
+  - name: "Мониторы до 25k"
+    enabled: true
+    category: monitor
+    sources: [avito]
+    query: "монитор"
+    price_min: 3000
+    price_max: 25000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 35
+    min_profit_rub: 1500
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт", "разбит", "треснул"]
+
+  # --- остальная техника -------------------------------------------------
+  # Категория определяется по заголовку, аналоги считаются только внутри
+  # своей категории (ключ варианта с префиксом). price_max не задан: верхнюю
+  # границу рынок покажет сам, отсекать её наугад нет смысла.
+
+  - name: "Смартфоны"
+    enabled: true
+    category: phone
+    sources: [avito]
+    query: "смартфон"
+    price_min: 3000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 30
+    min_profit_rub: 2000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["запчаст", "не работает", "донор", "копия", "реплика", "подделка",
+                    "чехол", "стекло", "плёнка", "пленка", "кабель", "зарядк"]
+
+  - name: "Планшеты"
+    enabled: true
+    category: tablet
+    sources: [avito]
+    query: "планшет"
+    price_min: 3000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 45
+    min_profit_rub: 2000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["запчаст", "не работает", "донор", "разбит", "чехол", "стекло", "пленка"]
+
+  - name: "Игровые приставки"
+    enabled: true
+    category: console
+    sources: [avito]
+    category_slug: "igry_pristavki_i_programmy"
+    query: ""
+    price_min: 3000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 60
+    min_profit_rub: 2000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["запчаст", "не работает", "донор", "прошив", "бан",
+                    "ключ", "подписк", "аккаунт", "ps plus", "psn", "цифров", "gta"]
+
+  - name: "Телевизоры"
+    enabled: true
+    category: tv
+    sources: [avito]
+    query: "телевизор"
+    price_min: 5000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 60
+    min_profit_rub: 2500
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "разбит", "треснул", "донор", "запчаст",
+                    "кронштейн", "крепление", "подставка", "пульт", "кабель", "антенн"]
+
+  - name: "Аудио"
+    enabled: true
+    category: audio
+    sources: [avito]
+    category_slug: "audio_i_video"
+    query: ""
+    price_min: 1000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 60
+    min_profit_rub: 1000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт"]
+
+  - name: "Фототехника"
+    enabled: true
+    category: camera
+    sources: [avito]
+    query: "фотоаппарат"
+    price_min: 3000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 60
+    min_profit_rub: 2500
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт"]
+
+  - name: "Оргтехника"
+    enabled: true
+    category: printer
+    sources: [avito]
+    query: "принтер"
+    price_min: 1000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 90
+    min_profit_rub: 1000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт",
+                    "картридж", "тонер", "чернил", "бумаг"]
+
+  - name: "Сетевое оборудование"
+    enabled: true
+    category: network
+    sources: [avito]
+    query: "роутер"
+    price_min: 500
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 90
+    min_profit_rub: 1000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт",
+                    "антенн", "блок питания", "кабель", "патч"]
+
+  - name: "Настольные ПК"
+    enabled: true
+    category: desktop
+    sources: [avito]
+    query: "системный блок"
+    price_min: 5000
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 60
+    min_profit_rub: 3000
+    min_margin_pct: 12
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт",
+                    "корпус", "блок питания", "материнская"]
+
+  - name: "Периферия"
+    enabled: true
+    category: peripheral
+    sources: [avito]
+    query: "клавиатура"
+    price_min: 500
+    region: "Набережные Челны"
+    region_slug: "naberezhnye_chelny"
+    interval_min: 90
+    min_profit_rub: 500
+    min_margin_pct: 10
+    min_confidence: 50
+    target_margin_pct: 18
+    require_words: []
+    exclude_words: ["не работает", "донор", "запчаст", "ремонт"]
+
+runtime:
+  cycle_minutes: 10
+  jitter_minutes: 2
+  quiet_hours: []                # например [1, 2, 3] — ночью уведомления молчат
+  inbox: inbox                   # сюда владелец кладёт сохранённые страницы (Ctrl+S)
+
+notifications:
+  enabled: true
+  channel: telegram
+  telegram:
+    token_env: TRADE_BOT_TOKEN
+    chat_id: ""
+    proxy: ""                    # http://host:port только для Bot API; сбор идёт напрямую
+    timeout_sec: 20
+  min_verdict: buy               # buy | watch
+  min_confidence: 55
+  min_profit_rub: 4000
+  price_drop_pct: 10
+
+evaluation:
+  weights:
+    price: 30
+    specs: 25
+    condition: 20
+    seller: 10
+    warranty: 10
+    liquidity: 5
+  comparables:
+    window_days: 21
+    min_sample: 5
+    strict_sample: 10
+    match_region: true             # аналоги считаются внутри города, а не по стране
+    max_spread: 0.8                # Q3−Q1 / медиана выше порога — в группе разные товары
+  condition_factors:
+    new: 1.00
+    like_new: 0.96
+    used: 0.90
+    worn: 0.82
+    for_parts: 0.55
+  # коэффициент осторожности к медиане при расчёте цены продажи
+  sale_safety_discount: 0.03
+
+economics:
+  packaging_rub: 300
+  marketplace_fee_pct: 7        # задаёт владелец под конкретную схему площадки
+  promo_rub: 0
+  tax_pct: 0                    # налоги в расчёт не включаются: решение владельца
+  return_reserve_pct: 4
+  delivery_rub: 0
+  repair_reserve_rub: 1500      # только для состояния «worn» и «for_parts»
+
+own_listings:
+  external_ids: []
+  urls: []
+  seller_names: ["мой магазин"]
+
+parts_regex: "запчаст|на запчаст|донор|не работает|разбит|матриц[ауы]|клавиатур|аккумулятор|материнск|прошивк|установк|настро[йи]"
+
+placeholder:
+  min_price_rub: 3000
+  suspicious_discount: 0.35     # цена ниже 35% медианы — заглушка, не рынок
+
+# --- характеристики с фотографий карточки ---------------------------------
+# На скриншотах «О системе» и CPU-Z данные точнее, чем в тексте. Модель читает
+# фото, найденное сверяется с описанием, расхождение идёт в журнал и снижает
+# уверенность — молча ничего не подменяется.
+photos:
+  enabled: false               # нужен ключ модели в окружении
+  # OpenCode Go: подписка покрывает вызовы, ключ формата oc_sk_...
+  # Базовый адрес включает путь API: к нему дописывается /chat/completions
+  base_url: "https://opencode.ai/inference/go/openai/v1"
+  model: deepseek-v4.1-flash
+  api_key_env: OPENCODE_API_KEY
+  session_header: x-opencode-session   # Go требует стабильный id сессии
+  max_images: 3                # сколько фото смотреть в одной карточке
+  max_per_cycle: 40            # бюджет вызовов на проход
+  max_tokens: 900              # модель думает перед ответом, мало — придёт пусто
+  timeout_sec: 45
+  price_input_usd: 0.15        # за 1М входных токенов, вне пика
+  price_output_usd: 0.60
+
+# --- автоматическое снятие проверки --------------------------------------
+# Порядок по умолчанию: локальный OCR картинки, затем платный сервис для
+# виджетов. Не сработало — источник встаёт на паузу, как раньше.
+# Цена и имена методов живут здесь: провайдеры расходятся в деталях API.
+captcha:
+  enabled: true
+  strategy: chain            # chain | local | vision | service
+  attempts: 3                # попыток на одну страницу
+  timeout_sec: 180           # потолок ожидания одного решения
+  settle_ms: 2500            # пауза после вставки токена перед сверкой
+  min_confidence: 0.75       # замер на 270: согласие вариантов 85.1%, расхождение 55.9%
+                             # порог ничего не выбрасывает: ответ применяется в любом случае,
+                             # но при низкой уверенности ход уступает следующему решателю
+  local:
+    enabled: true
+    model: beta              # default | beta | old; замер на новом конвейере: 208 против 191 из 270
+    model_path: ""           # свой onnx под алфавит площадки; пусто — модель пакета
+    charset_path: ""
+    case: upper              # замер: строгий регистр 1/60, без регистра 43/60 — регистр шум
+    use_gpu: false
+    variants: 2              # точность та же; второй вариант даёт сигнал уверенности
+    target_side: 300         # масштаб нормализации до OTSU; замер: 150→41, 300→44 из 60
+  vision:
+    enabled: false           # нужен ключ модели в окружении
+    base_url: "https://api.deepseek.com"
+    model: deepseek-flash
+    api_key_env: DEEPSEEK_API_KEY
+    max_tokens: 16
+    timeout_sec: 45
+    price_input_usd: 0.15    # за 1М входных токенов, вне пика
+    price_output_usd: 0.60   # за 1М выходных токенов, вне пика
+  service:
+    enabled: false           # включается владельцем: ключ в окружении + баланс
+    provider: rucaptcha
+    base_url: "https://rucaptcha.com"    # 2captcha.com — тот же API
+    api_key_env: RU_CAPTCHA_KEY
+    poll_sec: 5
+    http_timeout_sec: 20
+    recaptcha_action: verify
+    recaptcha_min_score: 0.3
+    price_usd:               # цена одного решения; лимит ниже считается в коде
+      image: 0.0008
+      recaptcha_v2: 0.001
+      recaptcha_v3: 0.001
+      hcaptcha: 0.001
+      turnstile: 0.001
+      yandex: 0.001
+    max_price_usd: 0.003
+    methods:                 # имена методов у провайдера; правятся без кода
+      image: base64
+      recaptcha_v2: userrecaptcha
+      recaptcha_v3: userrecaptcha
+      hcaptcha: hcaptcha
+      turnstile: turnstile
+      yandex: yandex
+  fields:                    # куда страница ждёт токен
+    image: 'input[name="captcha"], input[name="captcha-input"], #captcha'
+    recaptcha_v2: 'textarea[name="g-recaptcha-response"], #g-recaptcha-response'
+    recaptcha_v3: 'textarea[name="g-recaptcha-response"], #g-recaptcha-response'
+    hcaptcha: 'textarea[name="h-captcha-response"], #h-captcha-response, input[name="captcha-response"]'
+    turnstile: 'textarea[name="cf-turnstile-response"], #cf-turnstile-response'
+    yandex: 'input[name="smart-token"]'
+  submit_selector: 'button[name="submit"]'   # проверено на живой странице Авито
+
